@@ -1,0 +1,3174 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Color Tangled Rope 3D</title>
+    <meta name="description" content="3D головоломка с плетеными веревками и бесконечной процедурной генерацией уровней." />
+    <meta property="og:title" content="Color Tangled Rope 3D" />
+    <meta property="og:description" content="3D головоломка с плетеными веревками и бесконечной процедурной генерацией уровней." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-top: #edf1f7;
+        --bg-bottom: #d8e0eb;
+        --surface: rgba(255, 255, 255, 0.94);
+        --surface-strong: #ffffff;
+        --surface-subtle: #f1f5f9;
+        --border: rgba(15, 23, 42, 0.09);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --danger: #dc2626;
+        --danger-bg: #fef2f2;
+        --success: #059669;
+        --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.07);
+        --shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.14);
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--text-primary);
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      #canvas-wrap {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        touch-action: none;
+        overscroll-behavior: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      #canvas-wrap canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        overscroll-behavior: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      /* Top HUD */
+      .hud-top {
+        position: fixed;
+        top: max(14px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(760px, calc(100vw - 24px));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow-sm);
+        z-index: 20;
+        pointer-events: auto;
+      }
+
+      .hud-brand-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        flex-wrap: nowrap;
+      }
+
+      .level-title {
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .meta-sep {
+        color: #94a3b8;
+        font-weight: 600;
+      }
+
+      .crossings-text,
+      .score-text {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .score-text {
+        color: #b45309;
+        font-weight: 700;
+      }
+
+      .hud-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .moves-readout {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        padding: 6px 12px;
+        background: var(--surface-subtle);
+        border-radius: 10px;
+        white-space: nowrap;
+        transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+      }
+
+      .moves-readout.low {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .moves-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: inherit;
+        opacity: 0.78;
+      }
+
+      .moves-value {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 16px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .icon-btn {
+        width: 40px;
+        height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: var(--surface-strong);
+        color: var(--text-primary);
+        cursor: pointer;
+        transition: transform 0.16s var(--ease-out), background-color 0.16s var(--ease-out),
+          border-color 0.16s var(--ease-out);
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-subtle);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.94);
+      }
+
+      .icon-btn:focus-visible,
+      .dock-btn:focus-visible,
+      .modal-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Mechanics notice toast */
+      .mechanic-toast {
+        position: fixed;
+        top: 78px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-8px);
+        max-width: min(520px, calc(100vw - 32px));
+        padding: 9px 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-sm);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        text-align: center;
+        z-index: 18;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
+      }
+
+      .mechanic-toast.visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      /* Bottom Control Dock */
+      .hud-bottom {
+        position: fixed;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow-sm);
+        z-index: 20;
+        pointer-events: auto;
+      }
+
+      .dock-btn {
+        height: 44px;
+        padding: 0 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: transform 0.16s var(--ease-out), background-color 0.16s var(--ease-out),
+          opacity 0.16s var(--ease-out);
+      }
+
+      .dock-btn:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+
+      .dock-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .dock-btn-hint {
+        background: var(--surface-subtle);
+        color: var(--text-primary);
+        border-color: var(--border);
+      }
+
+      .dock-btn-hint:hover:not(:disabled) {
+        background: #e2e8f0;
+      }
+
+      .dock-btn-moves {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .dock-btn-moves:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      /* Modal Overlay */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.36);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 40;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.24s var(--ease-out);
+      }
+
+      .modal-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .modal-card {
+        width: min(390px, 100%);
+        background: var(--surface-strong);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        padding: 28px 24px 24px;
+        box-shadow: var(--shadow-lg);
+        text-align: center;
+        transform: translateY(14px) scale(0.97);
+        transition: transform 0.28s var(--ease-out);
+      }
+
+      .modal-backdrop.open .modal-card {
+        transform: translateY(0) scale(1);
+      }
+
+      .modal-icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 14px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal-icon.win {
+        background: #ecfdf5;
+        color: var(--success);
+      }
+
+      .modal-icon.lose {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .modal-title {
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin-bottom: 6px;
+      }
+
+      .modal-subtitle {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        line-height: 1.5;
+        margin-bottom: 22px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .modal-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .modal-btn {
+        width: 100%;
+        height: 46px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: transform 0.16s var(--ease-out), background-color 0.16s var(--ease-out);
+      }
+
+      .modal-btn:active {
+        transform: scale(0.98);
+      }
+
+      .modal-btn-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .modal-btn-primary:hover {
+        background: var(--accent-hover);
+      }
+
+      .modal-btn-secondary {
+        background: var(--surface-subtle);
+        color: var(--text-primary);
+        border-color: var(--border);
+      }
+
+      .modal-btn-secondary:hover {
+        background: #e2e8f0;
+      }
+
+      @media (max-width: 520px) {
+        .hud-top {
+          padding: 8px 10px;
+          gap: 6px;
+        }
+        .hud-brand-group {
+          gap: 6px;
+        }
+        .level-title {
+          font-size: 13px;
+        }
+        .crossings-text,
+        .score-text {
+          font-size: 11.5px;
+        }
+        .moves-readout {
+          padding: 4px 8px;
+        }
+        .moves-label {
+          font-size: 11px;
+        }
+        .moves-value {
+          font-size: 13px;
+        }
+        .icon-btn {
+          width: 36px;
+          height: 36px;
+        }
+        .dock-btn {
+          height: 44px;
+          padding: 0 15px;
+          font-size: 13px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-wrap" aria-label="Игровое поле Color Tangled Rope 3D"></div>
+
+    <!-- Top HUD -->
+    <header class="hud-top">
+      <div class="hud-brand-group">
+        <span id="ui-level" class="level-title">Уровень 1</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span id="ui-crossings" class="crossings-text">Узлы: 0</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span id="ui-score" class="score-text">0 ★</span>
+      </div>
+      <div class="hud-right">
+        <div id="ui-moves-box" class="moves-readout" aria-live="polite">
+          <span class="moves-label">Ходы</span>
+          <span id="ui-moves" class="moves-value">4</span>
+        </div>
+        <button id="btn-restart" class="icon-btn" type="button" title="Перезапустить уровень" aria-label="Перезапустить уровень">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+        <button id="btn-sound" class="icon-btn" type="button" title="Звук и вибрация" aria-label="Включить или выключить звук и вибрацию">
+          <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <svg id="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display: none">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast for mechanics & interaction feedback -->
+    <div id="ui-toast" class="mechanic-toast" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Controls -->
+    <nav class="hud-bottom" aria-label="Действия игрока">
+      <button id="btn-hint" class="dock-btn dock-btn-hint" type="button">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+        </svg>
+        <span>Подсказка</span>
+      </button>
+      <button id="btn-add-moves" class="dock-btn dock-btn-moves" type="button">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>+3 хода</span>
+      </button>
+    </nav>
+
+    <!-- Win / Lose Modal -->
+    <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div id="modal-icon" class="modal-icon win"></div>
+        <h2 id="modal-title" class="modal-title">Уровень пройден!</h2>
+        <p id="modal-subtitle" class="modal-subtitle"></p>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+      // =========================================================================
+      // 1. CONSTANTS, PALETTE & LEVEL CONFIGURATION
+      // =========================================================================
+      const ROPE_PALETTE = [
+        { name: 'Коралловая', hex: 0xff5a5f, css: '#ff5a5f' },
+        { name: 'Бирюзовая', hex: 0x00bfb2, css: '#00bfb2' },
+        { name: 'Солнечно-желтая', hex: 0xffb703, css: '#ffb703' },
+        { name: 'Фиолетовая', hex: 0x8b5cf6, css: '#8b5cf6' },
+        { name: 'Мятная', hex: 0x2ec4b6, css: '#2ec4b6' },
+        { name: 'Мандариновая', hex: 0xfb5607, css: '#fb5607' },
+        { name: 'Кобальтовая', hex: 0x3a86ff, css: '#3a86ff' },
+        { name: 'Малиновая', hex: 0xe63982, css: '#e63982' },
+      ];
+
+      const STORAGE_KEY = 'color_tangled_rope_3d_save_v1';
+      const BOARD_TOP_Y = 0.0;
+      const SLOT_RADIUS = 0.36;
+      const PIN_BASE_Y = 0.0;
+      const PIN_LIFT_Y = 0.92;
+      const PIN_LIFT_Y_TOUCH = 1.12;
+      const TOUCH_DRAG_OFFSET_Z = -0.82;
+      const ROPE_RADIUS = 0.145;
+      const ROPE_SEGMENTS = 24;
+      const ROPE_RADIAL_SEGMENTS = 8;
+      const MAX_CROSS_HEIGHT = ROPE_RADIUS * 2.18;
+
+      function getLevelSpec(level) {
+        let rows = 3;
+        let cols = 3;
+        if (level >= 3 && level < 7) {
+          rows = 4;
+          cols = 4;
+        } else if (level >= 7) {
+          rows = 5;
+          cols = 5;
+        }
+
+        let numRopes = 3;
+        if (level === 1 || level === 2) numRopes = 3;
+        else if (level <= 4) numRopes = 4;
+        else if (level <= 6) numRopes = 5;
+        else if (level <= 9) numRopes = 6;
+        else if (level <= 12) numRopes = 7;
+        else numRopes = 8;
+
+        const scrambleMoves = Math.min(12, 2 + Math.floor(level * 0.95));
+        const spareMoves = level >= 6 ? 2 : 1;
+
+        const lockedPinsCount = level >= 3 ? (level >= 8 ? 2 : 1) : 0;
+        const hasLockedSlot = level >= 5;
+        const limitedRopesCount = level >= 6 ? (level >= 10 ? 2 : 1) : 0;
+
+        return {
+          level,
+          rows,
+          cols,
+          cellSpacing: rows === 3 ? 2.1 : rows === 4 ? 1.85 : 1.62,
+          numRopes,
+          scrambleMoves,
+          spareMoves,
+          lockedPinsCount,
+          hasLockedSlot,
+          limitedRopesCount,
+        };
+      }
+
+      // =========================================================================
+      // 2. WEB AUDIO ENGINE (100% PROCEDURAL)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.unlocked = false;
+        }
+
+        ensureCtx() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          if (!this.unlocked && this.ctx.state === 'running') {
+            this.unlocked = true;
+          }
+          return this.ctx;
+        }
+
+        unlock() {
+          if (this.muted) return;
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          if (!this.unlocked) {
+            try {
+              const buffer = ctx.createBuffer(1, 1, 22050);
+              const source = ctx.createBufferSource();
+              source.buffer = buffer;
+              source.connect(ctx.destination);
+              source.start(0);
+              this.unlocked = true;
+            } catch (_) {
+              // Ignore unlock errors on restricted contexts
+            }
+          }
+        }
+
+        suspend() {
+          if (this.ctx && this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+          }
+        }
+
+        resume() {
+          if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        setMuted(val) {
+          this.muted = Boolean(val);
+          if (this.muted) this.suspend();
+          else this.resume();
+          return this.muted;
+        }
+
+        toggleMute() {
+          return this.setMuted(!this.muted);
+        }
+
+        playPickup() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(540, now + 0.065);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        }
+
+        playSnap() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.095);
+        }
+
+        playStretchTick(intensity = 0.5) {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const freq = 420 + Math.min(1, Math.max(0, intensity)) * 220;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.035, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.045);
+        }
+
+        playUntanglePing(index = 0) {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const notes = [523.25, 587.33, 659.25, 783.99, 880.0];
+          const freq = notes[index % notes.length];
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+
+        playUnlock() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const freqs = [523.25, 659.25, 783.99];
+          freqs.forEach((f, i) => {
+            const now = ctx.currentTime + i * 0.065;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.12, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.26);
+          });
+        }
+
+        playError() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.linearRampToValueAtTime(115, now + 0.14);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }
+
+        playWin() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const chord = [261.63, 329.63, 392.0, 493.88, 587.33];
+          chord.forEach((f, idx) => {
+            const start = ctx.currentTime + idx * 0.065;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(f, start);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.11, start + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.65);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.68);
+          });
+        }
+
+        playLose() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const notes = [293.66, 246.94, 196.0];
+          notes.forEach((f, idx) => {
+            const start = ctx.currentTime + idx * 0.11;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, start);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.1, start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.38);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 3. 2D GEOMETRY & INTERSECTION MATH
+      // =========================================================================
+      function dist2D(a, b) {
+        const dx = a.x - b.x;
+        const dz = a.z - b.z;
+        return Math.hypot(dx, dz);
+      }
+
+      function pointToSegmentDistance2D(p, a, b) {
+        const vx = b.x - a.x;
+        const vz = b.z - a.z;
+        const wx = p.x - a.x;
+        const wz = p.z - a.z;
+        const lenSq = vx * vx + vz * vz;
+        if (lenSq < 1e-8) return Math.hypot(wx, wz);
+        let t = (wx * vx + wz * vz) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const px = a.x + t * vx;
+        const pz = a.z + t * vz;
+        return Math.hypot(p.x - px, p.z - pz);
+      }
+
+      function orient2D(a, b, c) {
+        return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+      }
+
+      function onSegment2D(p, a, b, eps = 1e-4) {
+        return (
+          p.x <= Math.max(a.x, b.x) + eps &&
+          p.x >= Math.min(a.x, b.x) - eps &&
+          p.z <= Math.max(a.z, b.z) + eps &&
+          p.z >= Math.min(a.z, b.z) - eps
+        );
+      }
+
+      function segmentsIntersect2D(a, b, c, d, pinClearance = 0.28) {
+        // Also detect if one rope passes right through an endpoint pin of another rope
+        if (
+          pointToSegmentDistance2D(a, c, d) < pinClearance ||
+          pointToSegmentDistance2D(b, c, d) < pinClearance ||
+          pointToSegmentDistance2D(c, a, b) < pinClearance ||
+          pointToSegmentDistance2D(d, a, b) < pinClearance
+        ) {
+          return true;
+        }
+
+        const eps = 1e-5;
+        const o1 = orient2D(a, b, c);
+        const o2 = orient2D(a, b, d);
+        const o3 = orient2D(c, d, a);
+        const o4 = orient2D(c, d, b);
+
+        if (((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) &&
+            ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))) {
+          return true;
+        }
+
+        if (Math.abs(o1) <= eps && onSegment2D(c, a, b, eps)) return true;
+        if (Math.abs(o2) <= eps && onSegment2D(d, a, b, eps)) return true;
+        if (Math.abs(o3) <= eps && onSegment2D(a, c, d, eps)) return true;
+        if (Math.abs(o4) <= eps && onSegment2D(b, c, d, eps)) return true;
+
+        return false;
+      }
+
+      function closestPointsBetweenSegments2D(a, b, c, d) {
+        const ux = b.x - a.x;
+        const uz = b.z - a.z;
+        const vx = d.x - c.x;
+        const vz = d.z - c.z;
+        const wx = a.x - c.x;
+        const wz = a.z - c.z;
+
+        const A = ux * ux + uz * uz;
+        const B = ux * vx + uz * vz;
+        const C = vx * vx + vz * vz;
+        const D = ux * wx + uz * wz;
+        const E = vx * wx + vz * wz;
+        const denom = A * C - B * B;
+
+        let sc, sN, sD = denom;
+        let tc, tN, tD = denom;
+
+        if (denom < 1e-7) {
+          sN = 0.0;
+          sD = 1.0;
+          tN = E;
+          tD = C;
+        } else {
+          sN = B * E - C * D;
+          tN = A * E - B * D;
+          if (sN < 0.0) {
+            sN = 0.0;
+            tN = E;
+            tD = C;
+          } else if (sN > sD) {
+            sN = sD;
+            tN = E + B;
+            tD = C;
+          }
+        }
+
+        if (tN < 0.0) {
+          tN = 0.0;
+          if (-D < 0.0) sN = 0.0;
+          else if (-D > A) sN = sD;
+          else {
+            sN = -D;
+            sD = A;
+          }
+        } else if (tN > tD) {
+          tN = tD;
+          if (-D + B < 0.0) sN = 0.0;
+          else if (-D + B > A) sN = sD;
+          else {
+            sN = -D + B;
+            sD = A;
+          }
+        }
+
+        sc = Math.abs(sN) < 1e-7 ? 0.0 : sN / sD;
+        tc = Math.abs(tN) < 1e-7 ? 0.0 : tN / tD;
+
+        const dx = wx + sc * ux - tc * vx;
+        const dz = wz + sc * uz - tc * vz;
+        return {
+          s: sc,
+          t: tc,
+          dist: Math.hypot(dx, dz),
+        };
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL LEVEL GENERATOR (REVERSE GENERATION)
+      // =========================================================================
+      function createGridSlots(spec) {
+        const slots = [];
+        const offsetX = ((spec.cols - 1) * spec.cellSpacing) / 2;
+        const offsetZ = ((spec.rows - 1) * spec.cellSpacing) / 2;
+        let id = 0;
+        for (let r = 0; r < spec.rows; r++) {
+          for (let c = 0; c < spec.cols; c++) {
+            slots.push({
+              id: id++,
+              row: r,
+              col: c,
+              x: c * spec.cellSpacing - offsetX,
+              z: r * spec.cellSpacing - offsetZ,
+            });
+          }
+        }
+        return slots;
+      }
+
+      function computeCrossingAnalysis(ropes, slots) {
+        const crossingsByRope = new Array(ropes.length).fill(0);
+        let totalCrossings = 0;
+        const pairs = [];
+
+        for (let i = 0; i < ropes.length; i++) {
+          const r1 = ropes[i];
+          const a = slots[r1.slotA];
+          const b = slots[r1.slotB];
+          for (let j = i + 1; j < ropes.length; j++) {
+            const r2 = ropes[j];
+            const c = slots[r2.slotA];
+            const d = slots[r2.slotB];
+            if (segmentsIntersect2D(a, b, c, d, 0.34)) {
+              crossingsByRope[i]++;
+              crossingsByRope[j]++;
+              totalCrossings++;
+              pairs.push([i, j]);
+            }
+          }
+        }
+        return { totalCrossings, crossingsByRope, pairs };
+      }
+
+      function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function placeNonCrossingRopes(slots, numRopes, cellSpacing) {
+        for (let attempt = 0; attempt < 250; attempt++) {
+          const availableIds = shuffleArray(slots.map((s) => s.id));
+          const placed = [];
+          const usedSlots = new Set();
+
+          // Build candidate pairs sorted slightly toward moderate lengths
+          const pairs = [];
+          for (let i = 0; i < availableIds.length; i++) {
+            for (let j = i + 1; j < availableIds.length; j++) {
+              const sA = slots[availableIds[i]];
+              const sB = slots[availableIds[j]];
+              const d = dist2D(sA, sB);
+              if (d <= cellSpacing * 3.1) {
+                pairs.push({ a: sA.id, b: sB.id, d });
+              }
+            }
+          }
+          shuffleArray(pairs);
+
+          for (const p of pairs) {
+            if (placed.length >= numRopes) break;
+            if (usedSlots.has(p.a) || usedSlots.has(p.b)) continue;
+
+            const segA = slots[p.a];
+            const segB = slots[p.b];
+            let crosses = false;
+            for (const ex of placed) {
+              if (segmentsIntersect2D(segA, segB, slots[ex.slotA], slots[ex.slotB], 0.38)) {
+                crosses = true;
+                break;
+              }
+            }
+            if (!crosses) {
+              usedSlots.add(p.a);
+              usedSlots.add(p.b);
+              placed.push({ slotA: p.a, slotB: p.b });
+            }
+          }
+
+          if (placed.length === numRopes) {
+            return placed;
+          }
+        }
+        return null;
+      }
+
+      function generateLevel(levelNum) {
+        const spec = getLevelSpec(levelNum);
+        const slots = createGridSlots(spec);
+        const paletteIndices = shuffleArray([...Array(ROPE_PALETTE.length).keys()]);
+
+        for (let genTry = 0; genTry < 40; genTry++) {
+          const solvedLayout = placeNonCrossingRopes(slots, spec.numRopes, spec.cellSpacing);
+          if (!solvedLayout) continue;
+
+          // Build ropes
+          const ropes = solvedLayout.map((pair, idx) => {
+            const colorInfo = ROPE_PALETTE[paletteIndices[idx % ROPE_PALETTE.length]];
+            return {
+              id: idx,
+              colorHex: colorInfo.hex,
+              colorCss: colorInfo.css,
+              colorName: colorInfo.name,
+              slotA: pair.slotA,
+              slotB: pair.slotB,
+              lockedA: false,
+              lockedB: false,
+              maxLength: null,
+              layerOrder: idx,
+            };
+          });
+
+          // Assign Locked Pins (at most 1 per rope)
+          const lockedRopeIds = new Set();
+          for (let lp = 0; lp < spec.lockedPinsCount; lp++) {
+            const candidateRopes = ropes.filter((r) => !lockedRopeIds.has(r.id));
+            if (candidateRopes.length === 0) break;
+            const pick = candidateRopes[Math.floor(Math.random() * candidateRopes.length)];
+            lockedRopeIds.add(pick.id);
+            if (Math.random() < 0.5) pick.lockedA = true;
+            else pick.lockedB = true;
+          }
+
+          // Assign Limited-Length Ropes
+          const limitedCandidates = shuffleArray(ropes.slice());
+          for (let lr = 0; lr < Math.min(spec.limitedRopesCount, limitedCandidates.length); lr++) {
+            const r = limitedCandidates[lr];
+            const solvedLen = dist2D(slots[r.slotA], slots[r.slotB]);
+            r.maxLength = Math.max(solvedLen * 1.42, spec.cellSpacing * 2.15);
+          }
+
+          // Helper to list occupied slots
+          const getOccupiedSet = () => {
+            const occ = new Set();
+            for (const r of ropes) {
+              occ.add(r.slotA);
+              occ.add(r.slotB);
+            }
+            return occ;
+          };
+
+          // Reverse scramble!
+          // If hasLockedSlot: reserve a keyRope and perform Phase A (with slot L allowed) + Phase B (L locked & empty).
+          let lockedSlotConfig = null;
+          let keyRopeId = null;
+
+          if (spec.hasLockedSlot) {
+            // Choose a key rope (prefer one without both pins locked - guaranteed since max 1 locked)
+            keyRopeId = Math.floor(Math.random() * ropes.length);
+          }
+
+          const scrambleSteps = [];
+          let lastMovedKey = '';
+
+          const runScramblePhase = (stepsCount, forbiddenSlotId, onlyKeyRope, disallowKeyRope, keepFreeRopeId = null) => {
+            let done = 0;
+            for (let step = 0; step < stepsCount; step++) {
+              const occ = getOccupiedSet();
+              const emptySlots = slots.filter((s) => !occ.has(s.id) && s.id !== forbiddenSlotId);
+              if (emptySlots.length === 0) break;
+
+              const currentAnalysis = computeCrossingAnalysis(ropes, slots);
+              const candidates = [];
+
+              for (const r of ropes) {
+                if (onlyKeyRope && r.id !== keyRopeId) continue;
+                if (disallowKeyRope && r.id === keyRopeId) continue;
+
+                const ends = [];
+                if (!r.lockedA) ends.push('A');
+                if (!r.lockedB) ends.push('B');
+
+                for (const end of ends) {
+                  const fromSlot = end === 'A' ? r.slotA : r.slotB;
+                  const otherSlot = end === 'A' ? r.slotB : r.slotA;
+                  const moveKey = `${r.id}-${end}`;
+
+                  for (const target of emptySlots) {
+                    if (r.maxLength !== null) {
+                      const newLen = dist2D(slots[otherSlot], target);
+                      if (newLen > r.maxLength - 0.05) continue;
+                    }
+
+                    // Temporarily apply to evaluate crossings
+                    if (end === 'A') r.slotA = target.id;
+                    else r.slotB = target.id;
+                    const after = computeCrossingAnalysis(ropes, slots);
+                    if (end === 'A') r.slotA = fromSlot;
+                    else r.slotB = fromSlot;
+
+                    if (keepFreeRopeId !== null && after.crossingsByRope[keepFreeRopeId] > 0) {
+                      continue;
+                    }
+
+                    const delta = after.totalCrossings - currentAnalysis.totalCrossings;
+                    const repeatPenalty = moveKey === lastMovedKey ? -3 : 0;
+                    const score = delta * 4 + repeatPenalty + Math.random() * 1.5;
+                    candidates.push({
+                      ropeId: r.id,
+                      end,
+                      fromSlot,
+                      toSlot: target.id,
+                      delta,
+                      score,
+                    });
+                  }
+                }
+              }
+
+              if (candidates.length === 0) break;
+              candidates.sort((a, b) => b.score - a.score);
+              const topSlice = candidates.slice(0, Math.min(3, candidates.length));
+              const chosen = topSlice[Math.floor(Math.random() * topSlice.length)];
+
+              const rope = ropes[chosen.ropeId];
+              if (chosen.end === 'A') rope.slotA = chosen.toSlot;
+              else rope.slotB = chosen.toSlot;
+              // Put moved rope on top visually
+              rope.layerOrder = Math.max(...ropes.map((x) => x.layerOrder)) + 1;
+
+              lastMovedKey = `${chosen.ropeId}-${chosen.end}`;
+              scrambleSteps.push(chosen);
+              done++;
+            }
+            return done;
+          };
+
+          if (spec.hasLockedSlot) {
+            // Phase A: Scramble other ropes while keeping keyRope free (0 crossings)
+            const phaseA = Math.max(2, Math.floor(spec.scrambleMoves * 0.55));
+            const phaseB = Math.max(2, spec.scrambleMoves - phaseA);
+            runScramblePhase(phaseA, null, false, true, keyRopeId);
+
+            // Pick an empty slot to become the locked slot for the start of the level
+            const occNow = getOccupiedSet();
+            const freeNow = slots.filter((s) => !occNow.has(s.id));
+            if (freeNow.length >= 2) {
+              const chosenLock = freeNow[Math.floor(Math.random() * freeNow.length)];
+              // Phase B: Scramble keyRope (and others) WITHOUT using chosenLock
+              runScramblePhase(phaseB, chosenLock.id, true, false);
+              runScramblePhase(1, chosenLock.id, false, false);
+
+              const checkAfter = computeCrossingAnalysis(ropes, slots);
+              // Ensure keyRope actually has crossings at start so unlocking feels earned!
+              if (checkAfter.crossingsByRope[keyRopeId] > 0) {
+                lockedSlotConfig = {
+                  slotId: chosenLock.id,
+                  keyRopeId,
+                  unlocked: false,
+                };
+              }
+            }
+          } else {
+            runScramblePhase(spec.scrambleMoves, null, false, false);
+          }
+
+          const finalAnalysis = computeCrossingAnalysis(ropes, slots);
+          const minRequiredCrossings = spec.level === 1 ? 1 : spec.level <= 3 ? 2 : 3;
+
+          if (finalAnalysis.totalCrossings >= minRequiredCrossings && scrambleSteps.length >= 2) {
+            // Normalize layerOrder cleanly 0..N-1
+            const byLayer = ropes.slice().sort((a, b) => a.layerOrder - b.layerOrder);
+            byLayer.forEach((r, i) => {
+              r.layerOrder = i;
+            });
+
+            // Reverse sequence is a valid guaranteed solution path
+            const reverseSolution = scrambleSteps
+              .slice()
+              .reverse()
+              .map((m) => ({
+                ropeId: m.ropeId,
+                end: m.end,
+                fromSlot: m.toSlot,
+                toSlot: m.fromSlot,
+              }));
+
+            return {
+              level: spec.level,
+              spec,
+              slots,
+              ropes,
+              lockedSlot: lockedSlotConfig,
+              moveLimit: scrambleSteps.length + spec.spareMoves,
+              reverseSolution,
+            };
+          }
+        }
+
+        // Ultra-safe deterministic fallback for extreme cases
+        const fallbackRopes = [
+          { id: 0, colorHex: ROPE_PALETTE[0].hex, colorCss: ROPE_PALETTE[0].css, colorName: ROPE_PALETTE[0].name, slotA: 0, slotB: 8, lockedA: false, lockedB: false, maxLength: null, layerOrder: 0 },
+          { id: 1, colorHex: ROPE_PALETTE[1].hex, colorCss: ROPE_PALETTE[1].css, colorName: ROPE_PALETTE[1].name, slotA: 2, slotB: 6, lockedA: false, lockedB: false, maxLength: null, layerOrder: 1 },
+          { id: 2, colorHex: ROPE_PALETTE[2].hex, colorCss: ROPE_PALETTE[2].css, colorName: ROPE_PALETTE[2].name, slotA: 1, slotB: 7, lockedA: false, lockedB: false, maxLength: null, layerOrder: 2 },
+        ];
+        return {
+          level: spec.level,
+          spec,
+          slots,
+          ropes: fallbackRopes,
+          lockedSlot: null,
+          moveLimit: 5,
+          reverseSolution: [{ ropeId: 0, end: 'B', fromSlot: 8, toSlot: 3 }],
+        };
+      }
+
+      // =========================================================================
+      // 5. SMART HINT SOLVER (BOUNDED BFS + HEURISTIC)
+      // =========================================================================
+      function findBestHintMove(state) {
+        const { slots, ropes, lockedSlot } = state;
+
+        // First check if the initial reverseSolution step is still immediately valid & helpful
+        const serialize = (ropeList, lockOpen) =>
+          ropeList.map((r) => `${r.slotA},${r.slotB}`).join('|') + (lockOpen ? ':1' : ':0');
+
+        const cloneRopes = (ropeList) => ropeList.map((r) => ({ ...r }));
+
+        const rootRopes = cloneRopes(ropes);
+        const rootUnlocked = !lockedSlot || lockedSlot.unlocked;
+        const rootCrossings = computeCrossingAnalysis(rootRopes, slots).totalCrossings;
+        if (rootCrossings === 0) return null;
+
+        // Bounded BFS up to 1400 visited states to find shortest path (depth <= 6)
+        const visited = new Set([serialize(rootRopes, rootUnlocked)]);
+        const queue = [{ ropes: rootRopes, unlocked: rootUnlocked, firstMove: null, depth: 0 }];
+        let bestHeuristic = { score: Infinity, move: null };
+
+        let expansions = 0;
+        while (queue.length > 0 && expansions < 1400) {
+          const node = queue.shift();
+          expansions++;
+
+          const occ = new Set();
+          for (const r of node.ropes) {
+            occ.add(r.slotA);
+            occ.add(r.slotB);
+          }
+
+          const blockedId = lockedSlot && !node.unlocked ? lockedSlot.slotId : -1;
+          const emptySlots = slots.filter((s) => !occ.has(s.id) && s.id !== blockedId);
+
+          for (const r of node.ropes) {
+            const ends = [];
+            if (!r.lockedA) ends.push('A');
+            if (!r.lockedB) ends.push('B');
+
+            for (const end of ends) {
+              const fromSlot = end === 'A' ? r.slotA : r.slotB;
+              const otherSlot = end === 'A' ? r.slotB : r.slotA;
+
+              for (const target of emptySlots) {
+                if (r.maxLength !== null && dist2D(slots[otherSlot], target) > r.maxLength) {
+                  continue;
+                }
+
+                const nextRopes = cloneRopes(node.ropes);
+                const nr = nextRopes[r.id];
+                if (end === 'A') nr.slotA = target.id;
+                else nr.slotB = target.id;
+
+                const analysis = computeCrossingAnalysis(nextRopes, slots);
+                let nextUnlocked = node.unlocked;
+                if (lockedSlot && !nextUnlocked && analysis.crossingsByRope[lockedSlot.keyRopeId] === 0) {
+                  nextUnlocked = true;
+                }
+
+                const firstMove = node.firstMove || {
+                  ropeId: r.id,
+                  end,
+                  fromSlot,
+                  toSlot: target.id,
+                };
+
+                if (analysis.totalCrossings === 0) {
+                  return firstMove;
+                }
+
+                // Track best heuristic move in case full solution is deeper than 6 moves
+                const heuristicVal = analysis.totalCrossings * 10 + (nextUnlocked ? 0 : 4);
+                if (heuristicVal < bestHeuristic.score) {
+                  bestHeuristic = { score: heuristicVal, move: firstMove };
+                }
+
+                if (node.depth < 5) {
+                  const key = serialize(nextRopes, nextUnlocked);
+                  if (!visited.has(key)) {
+                    visited.add(key);
+                    queue.push({
+                      ropes: nextRopes,
+                      unlocked: nextUnlocked,
+                      firstMove,
+                      depth: node.depth + 1,
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        return bestHeuristic.move;
+      }
+
+      // =========================================================================
+      // 6. PROCEDURAL TEXTURES & STUDIO ENVIRONMENT
+      // =========================================================================
+      function createBraidedRopeTextures() {
+        const w = 512;
+        const h = 128;
+
+        // Albedo weave modulation
+        const albedoCanvas = document.createElement('canvas');
+        albedoCanvas.width = w;
+        albedoCanvas.height = h;
+        const aCtx = albedoCanvas.getContext('2d');
+        aCtx.fillStyle = '#e5e5e5';
+        aCtx.fillRect(0, 0, w, h);
+
+        // Bump weave heightmap
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = w;
+        bumpCanvas.height = h;
+        const bCtx = bumpCanvas.getContext('2d');
+        bCtx.fillStyle = '#555555';
+        bCtx.fillRect(0, 0, w, h);
+
+        const strands = 8;
+        const stepX = w / strands;
+        for (let i = -2; i < strands + 3; i++) {
+          const x = i * stepX;
+          // Strand A
+          aCtx.strokeStyle = 'rgba(255,255,255,0.65)';
+          aCtx.lineWidth = 14;
+          aCtx.beginPath();
+          aCtx.moveTo(x, 0);
+          aCtx.lineTo(x + stepX * 1.4, h);
+          aCtx.stroke();
+
+          aCtx.strokeStyle = 'rgba(0,0,0,0.16)';
+          aCtx.lineWidth = 4;
+          aCtx.beginPath();
+          aCtx.moveTo(x + 9, 0);
+          aCtx.lineTo(x + stepX * 1.4 + 9, h);
+          aCtx.stroke();
+
+          // Counter-strand B
+          aCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+          aCtx.lineWidth = 11;
+          aCtx.beginPath();
+          aCtx.moveTo(x + stepX * 1.4, 0);
+          aCtx.lineTo(x, h);
+          aCtx.stroke();
+
+          // Bump strands
+          bCtx.strokeStyle = '#ffffff';
+          bCtx.lineWidth = 12;
+          bCtx.beginPath();
+          bCtx.moveTo(x, 0);
+          bCtx.lineTo(x + stepX * 1.4, h);
+          bCtx.stroke();
+
+          bCtx.strokeStyle = '#d4d4d4';
+          bCtx.lineWidth = 10;
+          bCtx.beginPath();
+          bCtx.moveTo(x + stepX * 1.4, 0);
+          bCtx.lineTo(x, h);
+          bCtx.stroke();
+        }
+
+        const map = new THREE.CanvasTexture(albedoCanvas);
+        map.wrapS = THREE.RepeatWrapping;
+        map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(5, 2);
+        map.colorSpace = THREE.SRGBColorSpace;
+
+        const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+        bumpMap.wrapS = THREE.RepeatWrapping;
+        bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.repeat.set(5, 2);
+
+        return { map, bumpMap };
+      }
+
+      function createBoardSurfaceTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#f8f7f4';
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle tactile ceramic micro-speckle
+        for (let i = 0; i < 4500; i++) {
+          const x = Math.random() * size;
+          const y = Math.random() * size;
+          const alpha = Math.random() * 0.035;
+          ctx.fillStyle = Math.random() > 0.5 ? `rgba(15,23,42,${alpha})` : `rgba(255,255,255,${alpha})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      function createContactShadowTexture() {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.12, size / 2, size / 2, size * 0.5);
+        grad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+        grad.addColorStop(0.65, 'rgba(15, 23, 42, 0.11)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      function createStudioEnvironmentMap(renderer) {
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0xdbe4ef);
+
+        const warmPanel = new THREE.Mesh(
+          new THREE.PlaneGeometry(14, 14),
+          new THREE.MeshBasicMaterial({ color: 0xfff4e0, side: THREE.DoubleSide })
+        );
+        warmPanel.position.set(8, 10, 6);
+        warmPanel.lookAt(0, 0, 0);
+        envScene.add(warmPanel);
+
+        const coolPanel = new THREE.Mesh(
+          new THREE.PlaneGeometry(16, 12),
+          new THREE.MeshBasicMaterial({ color: 0xdbeafe, side: THREE.DoubleSide })
+        );
+        coolPanel.position.set(-10, 8, -5);
+        coolPanel.lookAt(0, 0, 0);
+        envScene.add(coolPanel);
+
+        const topStrip = new THREE.Mesh(
+          new THREE.PlaneGeometry(20, 6),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+        );
+        topStrip.position.set(0, 14, 0);
+        topStrip.rotation.x = Math.PI / 2;
+        envScene.add(topStrip);
+
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envRT = pmrem.fromScene(envScene, 0.04);
+        pmrem.dispose();
+        warmPanel.geometry.dispose();
+        warmPanel.material.dispose();
+        coolPanel.geometry.dispose();
+        coolPanel.material.dispose();
+        topStrip.geometry.dispose();
+        topStrip.material.dispose();
+        return envRT.texture;
+      }
+
+      function createRoundedRectShape(width, height, radius) {
+        const shape = new THREE.Shape();
+        const x = -width / 2;
+        const y = -height / 2;
+        shape.moveTo(x + radius, y);
+        shape.lineTo(x + width - radius, y);
+        shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+        shape.lineTo(x + width, y + height - radius);
+        shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        shape.lineTo(x + radius, y + height);
+        shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+        shape.lineTo(x, y + radius);
+        shape.quadraticCurveTo(x, y, x + radius, y);
+        return shape;
+      }
+
+      // =========================================================================
+      // 7. THREE.JS RENDERER, SCENE & GAME CONTROLLER
+      // =========================================================================
+      class TangledRopeGame {
+        constructor(container) {
+          this.container = container;
+          this.sound = new SoundEngine();
+
+          // Software WebGL detection
+          this.isSoftwareGl = (() => {
+            const probe = document.createElement('canvas').getContext('webgl2');
+            if (!probe) return true;
+            const ext = probe.getExtension('WEBGL_debug_renderer_info');
+            const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+            const gpu = String(probe.getParameter(param));
+            probe.getExtension('WEBGL_lose_context')?.loseContext();
+            return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+          })();
+
+          // Renderer (optimized for Android 60 FPS)
+          this.renderer = new THREE.WebGLRenderer({
+            antialias: !this.isSoftwareGl,
+            powerPreference: 'high-performance',
+            alpha: true,
+          });
+          this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.06;
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+          this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+          this.renderer.shadowMap.type = THREE.PCFShadowMap;
+          container.appendChild(this.renderer.domElement);
+
+          // Scene & Fog
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color(0xe5ebf3);
+          this.scene.fog = new THREE.Fog(0xe5ebf3, 24, 52);
+          this.scene.environment = createStudioEnvironmentMap(this.renderer);
+
+          // Camera (~60° elevated isometric-like top-down perspective)
+          this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+          this.cameraTargetPos = new THREE.Vector3(0, 13.5, 7.6);
+          this.camera.position.copy(this.cameraTargetPos);
+          this.camera.lookAt(0, -0.2, 0);
+
+          // 3-Point Studio Lighting (1024x1024 shadow map for mobile efficiency)
+          const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x94a3b8, 0.72);
+          this.scene.add(hemi);
+
+          const keyLight = new THREE.DirectionalLight(0xfff7ea, 1.55);
+          keyLight.position.set(6.5, 14, 7.5);
+          keyLight.castShadow = true;
+          keyLight.shadow.mapSize.width = 1024;
+          keyLight.shadow.mapSize.height = 1024;
+          keyLight.shadow.camera.near = 2;
+          keyLight.shadow.camera.far = 30;
+          keyLight.shadow.camera.left = -8.5;
+          keyLight.shadow.camera.right = 8.5;
+          keyLight.shadow.camera.top = 8.5;
+          keyLight.shadow.camera.bottom = -8.5;
+          keyLight.shadow.bias = -0.0005;
+          keyLight.shadow.normalBias = 0.02;
+          this.scene.add(keyLight);
+
+          const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.65);
+          rimLight.position.set(-7, 8, -7);
+          this.scene.add(rimLight);
+
+          // Shared textures
+          const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+          this.ropeTextures = createBraidedRopeTextures();
+          this.ropeTextures.map.anisotropy = maxAniso;
+          this.ropeTextures.bumpMap.anisotropy = maxAniso;
+          this.boardTexture = createBoardSurfaceTexture();
+          this.boardTexture.anisotropy = maxAniso;
+          this.shadowTexture = createContactShadowTexture();
+
+          // Groups
+          this.boardGroup = new THREE.Group();
+          this.slotsGroup = new THREE.Group();
+          this.ropesGroup = new THREE.Group();
+          this.pinsGroup = new THREE.Group();
+          this.effectsGroup = new THREE.Group();
+          this.scene.add(this.boardGroup, this.slotsGroup, this.ropesGroup, this.pinsGroup, this.effectsGroup);
+
+          // Interaction & Raycasting
+          this.raycaster = new THREE.Raycaster();
+          this.pointerNDC = new THREE.Vector2();
+          this.dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -PIN_LIFT_Y);
+          this.dragHitPoint = new THREE.Vector3();
+          this.pinHitMeshes = [];
+
+          // Game State & Persistence
+          this.currentLevelNumber = 1;
+          this.totalScore = 0;
+          this.feedbackEnabled = true;
+          this.isPaused = false;
+          this.levelData = null;
+          this.initialSnapshot = null;
+          this.movesLeft = 0;
+          this.movesUsed = 0;
+          this.phase = 'playing'; // 'playing' | 'retracting' | 'won' | 'lost'
+          this.retractProgress = 0;
+          this.activeHint = null;
+          this.hintTimer = 0;
+          this.confetti = [];
+          this.unlockedAnimTime = 0;
+          this.lastHoverSlotId = -1;
+          this.computedPaths = new Map();
+          this.dirtyRopeIds = new Set();
+
+          this.dragState = {
+            active: false,
+            isTouch: false,
+            ropeId: -1,
+            end: null,
+            originSlotId: -1,
+            candidateSlotId: -1,
+            isOverLength: false,
+            pos: new THREE.Vector3(),
+            targetPos: new THREE.Vector3(),
+          };
+
+          // Visual Entity Maps
+          this.slotVisuals = [];
+          this.pinVisuals = [];
+          this.ropeVisuals = [];
+          this.lockGateVisual = null;
+          this.hintVisual = null;
+
+          // Reusable math helpers for zero-GC render loop
+          this._clock = new THREE.Clock();
+          this._v3A = new THREE.Vector3();
+          this._v3B = new THREE.Vector3();
+          this._frameId = 0;
+          this._toastTimeout = null;
+
+          // UI elements
+          this.ui = {
+            level: document.getElementById('ui-level'),
+            crossings: document.getElementById('ui-crossings'),
+            score: document.getElementById('ui-score'),
+            movesBox: document.getElementById('ui-moves-box'),
+            moves: document.getElementById('ui-moves'),
+            toast: document.getElementById('ui-toast'),
+            btnRestart: document.getElementById('btn-restart'),
+            btnSound: document.getElementById('btn-sound'),
+            iconSoundOn: document.getElementById('icon-sound-on'),
+            iconSoundOff: document.getElementById('icon-sound-off'),
+            btnHint: document.getElementById('btn-hint'),
+            btnAddMoves: document.getElementById('btn-add-moves'),
+            modalBackdrop: document.getElementById('modal-backdrop'),
+            modalIcon: document.getElementById('modal-icon'),
+            modalTitle: document.getElementById('modal-title'),
+            modalSubtitle: document.getElementById('modal-subtitle'),
+            modalActions: document.getElementById('modal-actions'),
+          };
+
+          this.bindEvents();
+          this.restoreOrInitGame();
+          if (!this.isSoftwareGl) {
+            this.renderer.compile(this.scene, this.camera);
+          }
+          if (!document.hidden) {
+            this.startLoop();
+          }
+        }
+
+        triggerHaptic(pattern = 15) {
+          if (!this.feedbackEnabled) return;
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+              navigator.vibrate(pattern);
+            } catch (_) {
+              // Ignore if blocked by platform
+            }
+          }
+        }
+
+        saveProgress() {
+          if (!this.levelData || !this.initialSnapshot) return;
+          try {
+            const payload = {
+              version: 1,
+              level: this.currentLevelNumber,
+              score: this.totalScore,
+              feedbackEnabled: this.feedbackEnabled,
+              movesLeft: this.movesLeft,
+              movesUsed: this.movesUsed,
+              phase: this.phase === 'retracting' || this.phase === 'won' ? 'won' : this.phase,
+              initialSnapshot: this.initialSnapshot,
+              levelData: this.levelData,
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          } catch (_) {
+            // Storage quota or private mode
+          }
+        }
+
+        restoreOrInitGame() {
+          let restored = false;
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              const saved = JSON.parse(raw);
+              if (saved && saved.version === 1) {
+                this.totalScore = Number(saved.score) || 0;
+                this.feedbackEnabled = saved.feedbackEnabled !== false;
+                this.sound.setMuted(!this.feedbackEnabled);
+                this.syncFeedbackIcons();
+
+                if (saved.phase === 'won' && typeof saved.level === 'number') {
+                  this.loadLevel(saved.level + 1);
+                  restored = true;
+                } else if (
+                  saved.levelData &&
+                  saved.initialSnapshot &&
+                  Array.isArray(saved.levelData.ropes) &&
+                  Array.isArray(saved.levelData.slots)
+                ) {
+                  this.currentLevelNumber = Number(saved.level) || 1;
+                  this.initialSnapshot = saved.initialSnapshot;
+                  this.applyLevelState(saved.levelData, {
+                    movesLeft: Number(saved.movesLeft ?? saved.levelData.moveLimit),
+                    movesUsed: Number(saved.movesUsed || 0),
+                    phase: saved.phase === 'lost' ? 'lost' : 'playing',
+                    skipSave: true,
+                  });
+                  if (this.phase === 'lost') {
+                    this.openLoseModal();
+                  }
+                  restored = true;
+                }
+              }
+            }
+          } catch (_) {
+            restored = false;
+          }
+
+          if (!restored) {
+            this.syncFeedbackIcons();
+            this.loadLevel(1);
+          }
+        }
+
+        syncFeedbackIcons() {
+          this.ui.iconSoundOn.style.display = this.feedbackEnabled ? 'block' : 'none';
+          this.ui.iconSoundOff.style.display = this.feedbackEnabled ? 'none' : 'block';
+        }
+
+        showToast(msg, duration = 3200) {
+          this.ui.toast.textContent = msg;
+          this.ui.toast.classList.add('visible');
+          clearTimeout(this._toastTimeout);
+          this._toastTimeout = setTimeout(() => {
+            this.ui.toast.classList.remove('visible');
+          }, duration);
+        }
+
+        bindEvents() {
+          const dom = this.renderer.domElement;
+
+          // Unlock Web Audio API on first touchstart or pointerdown (Android Chrome / Samsung Internet)
+          const unlockAudioOnce = () => {
+            this.sound.unlock();
+          };
+          window.addEventListener('touchstart', unlockAudioOnce, { passive: true, once: true });
+          window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, once: true });
+
+          dom.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+          window.addEventListener('pointermove', (e) => this.onPointerMove(e));
+          window.addEventListener('pointerup', (e) => this.onPointerUp(e));
+          window.addEventListener('pointercancel', (e) => this.onPointerUp(e));
+          window.addEventListener('resize', () => this.onResize());
+
+          // Pause rendering, animations, and audio when app is backgrounded or screen locked
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+              this.isPaused = true;
+              cancelAnimationFrame(this._frameId);
+              clearTimeout(this._frameId);
+              if (this.dragState.active) {
+                this.cancelActiveDrag();
+              }
+              this.sound.suspend();
+              this.saveProgress();
+            } else {
+              this.isPaused = false;
+              this._clock.getDelta(); // reset delta to prevent animation jump
+              this.sound.resume();
+              this.startLoop();
+            }
+          });
+
+          dom.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            cancelAnimationFrame(this._frameId);
+            clearTimeout(this._frameId);
+          });
+          dom.addEventListener('webglcontextrestored', () => {
+            if (!document.hidden) this.startLoop();
+          });
+
+          this.ui.btnRestart.addEventListener('click', () => {
+            this.sound.unlock();
+            this.sound.playPickup();
+            this.triggerHaptic(15);
+            this.restartCurrentLevel();
+          });
+
+          this.ui.btnSound.addEventListener('click', () => {
+            this.feedbackEnabled = !this.feedbackEnabled;
+            this.sound.setMuted(!this.feedbackEnabled);
+            if (this.feedbackEnabled) {
+              this.sound.unlock();
+              this.sound.playPickup();
+              this.triggerHaptic(15);
+              this.showToast('Звук и вибрация включены', 1800);
+            } else {
+              this.showToast('Звук и вибрация выключены', 1800);
+            }
+            this.syncFeedbackIcons();
+            this.saveProgress();
+          });
+
+          this.ui.btnHint.addEventListener('click', () => {
+            this.sound.unlock();
+            this.triggerHint();
+          });
+
+          this.ui.btnAddMoves.addEventListener('click', () => {
+            this.sound.unlock();
+            this.addExtraMoves(3);
+          });
+        }
+
+        onResize() {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          this.camera.aspect = w / Math.max(1, h);
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(w, h);
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+          this.updateCameraFraming();
+        }
+
+        updateCameraFraming() {
+          if (!this.levelData) return;
+          const { spec } = this.levelData;
+          const boardSpan = Math.max(spec.cols, spec.rows) * spec.cellSpacing + 2.2;
+          const aspect = window.innerWidth / window.innerHeight;
+          const portraitFactor = aspect < 0.85 ? 1.0 / Math.max(0.55, aspect) : 1.0;
+          const distScale = (boardSpan / 7.8) * Math.min(1.85, portraitFactor);
+          this.cameraTargetPos.set(0, 12.2 * distScale, 6.8 * distScale);
+          if (this.isSoftwareGl) {
+            this.camera.position.copy(this.cameraTargetPos);
+            this.camera.lookAt(0, -0.15, 0);
+          }
+        }
+
+        clearGroup(group) {
+          const disposedGeos = new Set();
+          const disposedMats = new Set();
+          while (group.children.length > 0) {
+            const child = group.children[0];
+            group.remove(child);
+            child.traverse((obj) => {
+              if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+                obj.geometry.dispose();
+                disposedGeos.add(obj.geometry);
+              }
+              if (obj.material) {
+                if (Array.isArray(obj.material)) {
+                  obj.material.forEach((m) => {
+                    if (!disposedMats.has(m)) {
+                      m.dispose();
+                      disposedMats.add(m);
+                    }
+                  });
+                } else if (!disposedMats.has(obj.material)) {
+                  obj.material.dispose();
+                  disposedMats.add(obj.material);
+                }
+              }
+            });
+          }
+        }
+
+        disposeLevelResources() {
+          this.clearGroup(this.boardGroup);
+          this.clearGroup(this.slotsGroup);
+          this.clearGroup(this.ropesGroup);
+          this.clearGroup(this.pinsGroup);
+          this.clearGroup(this.effectsGroup);
+          this.computedPaths.clear();
+          this.dirtyRopeIds.clear();
+          this.confetti = [];
+          this.pinHitMeshes = [];
+          this.slotVisuals = [];
+          this.pinVisuals = [];
+          this.ropeVisuals = [];
+          this.lockGateVisual = null;
+          this.hintVisual = null;
+        }
+
+        loadLevel(levelNum) {
+          this.currentLevelNumber = levelNum;
+          const data = generateLevel(levelNum);
+          this.initialSnapshot = JSON.parse(JSON.stringify(data));
+          this.applyLevelState(data);
+
+          // Show helpful mechanic introduction on first encounter
+          if (levelNum === 1) {
+            this.showToast('Перетаскивайте концы веревок в свободные слоты, чтобы убрать все пересечения');
+          } else if (levelNum === 3) {
+            this.showToast('Новое: пины с замком закреплены — двигайте другой конец веревки');
+          } else if (levelNum === 5) {
+            this.showToast('Новое: запертый слот откроется, когда распутается веревка его цвета');
+          } else if (levelNum === 6) {
+            this.showToast('Новое: короткие веревки нельзя растягивать слишком далеко');
+          }
+        }
+
+        restartCurrentLevel() {
+          if (!this.initialSnapshot) return;
+          const clone = JSON.parse(JSON.stringify(this.initialSnapshot));
+          this.applyLevelState(clone);
+        }
+
+        applyLevelState(data, opts = {}) {
+          this.levelData = data;
+          this.movesLeft = opts.movesLeft !== undefined ? opts.movesLeft : data.moveLimit;
+          this.movesUsed = opts.movesUsed !== undefined ? opts.movesUsed : 0;
+          this.phase = opts.phase || 'playing';
+          this.retractProgress = 0;
+          this.activeHint = null;
+          this.hintTimer = 0;
+          this.dragState.active = false;
+          this.closeModal();
+
+          this.buildSceneObjects();
+          this.updateCameraFraming();
+          this.updateCrossingsAndUI(true);
+          this.rebuildRopeGeometries(null);
+          if (!opts.skipSave) {
+            this.saveProgress();
+          }
+        }
+
+        buildSceneObjects() {
+          this.disposeLevelResources();
+
+          const { spec, slots, ropes, lockedSlot } = this.levelData;
+          const boardW = (spec.cols - 1) * spec.cellSpacing + 2.15;
+          const boardH = (spec.rows - 1) * spec.cellSpacing + 2.15;
+
+          // 1. Contact shadow beneath the board
+          const shadowPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(boardW * 1.38, boardH * 1.38),
+            new THREE.MeshBasicMaterial({
+              map: this.shadowTexture,
+              transparent: true,
+              depthWrite: false,
+              opacity: 0.72,
+            })
+          );
+          shadowPlane.rotation.x = -Math.PI / 2;
+          shadowPlane.position.y = -0.68;
+          this.boardGroup.add(shadowPlane);
+
+          // 2. Multi-part Board Platform (Base chassis + Chamfer rim + Ceramic Deck)
+          const baseShape = createRoundedRectShape(boardW + 0.34, boardH + 0.34, 0.56);
+          const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
+            depth: 0.42,
+            bevelEnabled: true,
+            bevelThickness: 0.08,
+            bevelSize: 0.08,
+            bevelSegments: 4,
+          });
+          baseGeo.rotateX(Math.PI / 2);
+          const baseMat = new THREE.MeshStandardMaterial({
+            color: 0x263143,
+            roughness: 0.48,
+            metalness: 0.18,
+          });
+          const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+          baseMesh.position.y = -0.14;
+          baseMesh.receiveShadow = true;
+          baseMesh.castShadow = true;
+          this.boardGroup.add(baseMesh);
+
+          // Metallic trim frame
+          const trimShape = createRoundedRectShape(boardW + 0.14, boardH + 0.14, 0.48);
+          const trimGeo = new THREE.ExtrudeGeometry(trimShape, {
+            depth: 0.09,
+            bevelEnabled: true,
+            bevelThickness: 0.025,
+            bevelSize: 0.025,
+            bevelSegments: 2,
+          });
+          trimGeo.rotateX(Math.PI / 2);
+          const trimMat = new THREE.MeshStandardMaterial({
+            color: 0x94a3b8,
+            roughness: 0.28,
+            metalness: 0.78,
+          });
+          const trimMesh = new THREE.Mesh(trimGeo, trimMat);
+          trimMesh.position.y = -0.02;
+          trimMesh.receiveShadow = true;
+          this.boardGroup.add(trimMesh);
+
+          // Top Ceramic Playing Deck
+          const deckShape = createRoundedRectShape(boardW, boardH, 0.44);
+          const deckGeo = new THREE.ExtrudeGeometry(deckShape, {
+            depth: 0.1,
+            bevelEnabled: true,
+            bevelThickness: 0.025,
+            bevelSize: 0.025,
+            bevelSegments: 3,
+          });
+          deckGeo.rotateX(Math.PI / 2);
+          const deckMat = new THREE.MeshStandardMaterial({
+            map: this.boardTexture,
+            color: 0xf8fafc,
+            roughness: 0.72,
+            metalness: 0.04,
+          });
+          const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+          deckMesh.position.y = 0.0;
+          deckMesh.receiveShadow = true;
+          this.boardGroup.add(deckMesh);
+
+          // 3. Slots (3-part socket assembly)
+          const wellGeo = new THREE.CylinderGeometry(SLOT_RADIUS, SLOT_RADIUS * 0.82, 0.12, 24);
+          const collarGeo = new THREE.TorusGeometry(SLOT_RADIUS + 0.03, 0.045, 10, 28);
+          const highlightGeo = new THREE.RingGeometry(SLOT_RADIUS + 0.09, SLOT_RADIUS + 0.2, 32);
+
+          for (const slot of slots) {
+            const slotGroup = new THREE.Group();
+            slotGroup.position.set(slot.x, BOARD_TOP_Y + 0.025, slot.z);
+
+            const wellMat = new THREE.MeshStandardMaterial({
+              color: 0x1e293b,
+              roughness: 0.85,
+              metalness: 0.1,
+            });
+            const wellMesh = new THREE.Mesh(wellGeo, wellMat);
+            wellMesh.position.y = -0.04;
+            wellMesh.receiveShadow = true;
+            slotGroup.add(wellMesh);
+
+            const collarMat = new THREE.MeshStandardMaterial({
+              color: 0xcbd5e1,
+              roughness: 0.34,
+              metalness: 0.65,
+            });
+            const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+            collarMesh.rotation.x = Math.PI / 2;
+            collarMesh.position.y = 0.015;
+            collarMesh.receiveShadow = true;
+            slotGroup.add(collarMesh);
+
+            const highlightMat = new THREE.MeshBasicMaterial({
+              color: 0x10b981,
+              transparent: true,
+              opacity: 0,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            });
+            const highlightMesh = new THREE.Mesh(highlightGeo, highlightMat);
+            highlightMesh.rotation.x = -Math.PI / 2;
+            highlightMesh.position.y = 0.03;
+            slotGroup.add(highlightMesh);
+
+            this.slotsGroup.add(slotGroup);
+            this.slotVisuals.push({
+              slotId: slot.id,
+              group: slotGroup,
+              collarMat,
+              highlightMesh,
+              highlightMat,
+            });
+          }
+
+          // 4. Locked Empty Slot Gate (if any)
+          if (lockedSlot && !lockedSlot.unlocked) {
+            const lockSlot = slots[lockedSlot.slotId];
+            const keyRope = ropes[lockedSlot.keyRopeId];
+            const gateGroup = new THREE.Group();
+            gateGroup.position.set(lockSlot.x, BOARD_TOP_Y + 0.05, lockSlot.z);
+
+            // Colored key ring matching the key rope
+            const keyCollar = new THREE.Mesh(
+              new THREE.TorusGeometry(SLOT_RADIUS + 0.09, 0.06, 12, 32),
+              new THREE.MeshStandardMaterial({
+                color: keyRope.colorHex,
+                roughness: 0.3,
+                metalness: 0.25,
+                emissive: keyRope.colorHex,
+                emissiveIntensity: 0.15,
+              })
+            );
+            keyCollar.rotation.x = Math.PI / 2;
+            gateGroup.add(keyCollar);
+
+            // Padlock body
+            const lockBody = new THREE.Mesh(
+              new THREE.BoxGeometry(0.42, 0.34, 0.22),
+              new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                roughness: 0.26,
+                metalness: 0.78,
+              })
+            );
+            lockBody.position.y = 0.22;
+            lockBody.castShadow = true;
+            gateGroup.add(lockBody);
+
+            // Padlock shackle
+            const shackle = new THREE.Mesh(
+              new THREE.TorusGeometry(0.13, 0.038, 10, 22, Math.PI),
+              new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                roughness: 0.2,
+                metalness: 0.9,
+              })
+            );
+            shackle.position.y = 0.39;
+            gateGroup.add(shackle);
+
+            // Keyhole accent on lock body
+            const keyhole = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.05, 0.05, 0.24, 12),
+              new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+            );
+            keyhole.rotation.x = Math.PI / 2;
+            keyhole.position.y = 0.22;
+            gateGroup.add(keyhole);
+
+            this.slotsGroup.add(gateGroup);
+            this.lockGateVisual = {
+              group: gateGroup,
+              unlocking: false,
+              anim: 0,
+            };
+          }
+
+          // 5. Ropes & Pins
+          for (const rope of ropes) {
+            const ropeMat = new THREE.MeshPhysicalMaterial({
+              color: rope.colorHex,
+              map: this.ropeTextures.map,
+              bumpMap: this.ropeTextures.bumpMap,
+              bumpScale: 0.032,
+              roughness: 0.5,
+              metalness: 0.04,
+              sheen: 0.55,
+              sheenRoughness: 0.65,
+              sheenColor: new THREE.Color(0xffffff),
+              clearcoat: 0.08,
+            });
+
+            const ropeMesh = new THREE.Mesh(new THREE.BufferGeometry(), ropeMat);
+            ropeMesh.castShadow = true;
+            ropeMesh.receiveShadow = true;
+            this.ropesGroup.add(ropeMesh);
+
+            this.ropeVisuals.push({
+              ropeId: rope.id,
+              mesh: ropeMesh,
+              material: ropeMat,
+              sagSpring: 0,
+              sagVel: 0,
+              prevCrossings: -1,
+            });
+
+            // Build Pin A & Pin B
+            this.createPinVisual(rope, 'A');
+            this.createPinVisual(rope, 'B');
+          }
+
+          // 6. Hint visual indicator (hidden until triggered)
+          const hintGroup = new THREE.Group();
+          hintGroup.visible = false;
+          const hintArcMat = new THREE.MeshBasicMaterial({
+            color: 0x2563eb,
+            transparent: true,
+            opacity: 0.82,
+          });
+          const hintArcMesh = new THREE.Mesh(new THREE.BufferGeometry(), hintArcMat);
+          hintGroup.add(hintArcMesh);
+
+          const hintRing = new THREE.Mesh(
+            new THREE.RingGeometry(SLOT_RADIUS + 0.12, SLOT_RADIUS + 0.24, 32),
+            new THREE.MeshBasicMaterial({
+              color: 0x2563eb,
+              transparent: true,
+              opacity: 0.85,
+              side: THREE.DoubleSide,
+            })
+          );
+          hintRing.rotation.x = -Math.PI / 2;
+          hintRing.position.y = BOARD_TOP_Y + 0.06;
+          hintGroup.add(hintRing);
+          this.effectsGroup.add(hintGroup);
+          this.hintVisual = { group: hintGroup, arcMesh: hintArcMesh, ring: hintRing };
+        }
+
+        createPinVisual(rope, end) {
+          const slotId = end === 'A' ? rope.slotA : rope.slotB;
+          const isLocked = end === 'A' ? rope.lockedA : rope.lockedB;
+          const slot = this.levelData.slots[slotId];
+
+          const pinGroup = new THREE.Group();
+          pinGroup.position.set(slot.x, PIN_BASE_Y, slot.z);
+
+          // Part 1: Plug shaft seated inside socket
+          const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.18, 0.34, 20),
+            new THREE.MeshStandardMaterial({
+              color: 0x334155,
+              roughness: 0.45,
+              metalness: 0.35,
+            })
+          );
+          shaft.position.y = 0.16;
+          shaft.castShadow = true;
+          pinGroup.add(shaft);
+
+          // Part 2: Colored flared ergonomic cap
+          const capPoints = [
+            new THREE.Vector2(0.0, 0.22),
+            new THREE.Vector2(0.24, 0.22),
+            new THREE.Vector2(0.32, 0.34),
+            new THREE.Vector2(0.31, 0.50),
+            new THREE.Vector2(0.22, 0.56),
+            new THREE.Vector2(0.0, 0.57),
+          ];
+          const capGeo = new THREE.LatheGeometry(capPoints, 28);
+          const capMat = new THREE.MeshPhysicalMaterial({
+            color: rope.colorHex,
+            roughness: 0.24,
+            metalness: 0.06,
+            clearcoat: 0.65,
+            clearcoatRoughness: 0.16,
+          });
+          const capMesh = new THREE.Mesh(capGeo, capMat);
+          capMesh.castShadow = true;
+          capMesh.receiveShadow = true;
+          pinGroup.add(capMesh);
+
+          // Part 3: Top stud or Lock emblem
+          if (isLocked) {
+            // Heavy steel lock collar around pin base
+            const chainCollar = new THREE.Mesh(
+              new THREE.TorusGeometry(0.31, 0.055, 10, 24),
+              new THREE.MeshStandardMaterial({
+                color: 0x475569,
+                roughness: 0.35,
+                metalness: 0.85,
+              })
+            );
+            chainCollar.rotation.x = Math.PI / 2;
+            chainCollar.position.y = 0.08;
+            pinGroup.add(chainCollar);
+
+            // Padlock emblem mounted on top
+            const lockBase = new THREE.Mesh(
+              new THREE.BoxGeometry(0.22, 0.18, 0.12),
+              new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                roughness: 0.25,
+                metalness: 0.85,
+              })
+            );
+            lockBase.position.y = 0.65;
+            pinGroup.add(lockBase);
+
+            const lockArch = new THREE.Mesh(
+              new THREE.TorusGeometry(0.07, 0.022, 8, 16, Math.PI),
+              new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                roughness: 0.2,
+                metalness: 0.9,
+              })
+            );
+            lockArch.position.y = 0.74;
+            pinGroup.add(lockArch);
+          } else {
+            const stud = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.11, 0.13, 0.06, 20),
+              new THREE.MeshStandardMaterial({
+                color: 0xf1f5f9,
+                roughness: 0.22,
+                metalness: 0.88,
+              })
+            );
+            stud.position.y = 0.58;
+            pinGroup.add(stud);
+          }
+
+          // Free / untangled halo ring around base
+          const haloMat = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const haloMesh = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.44, 28), haloMat);
+          haloMesh.rotation.x = -Math.PI / 2;
+          haloMesh.position.y = 0.05;
+          pinGroup.add(haloMesh);
+
+          // Limited-length rope band indicator on cap
+          if (rope.maxLength !== null) {
+            const band = new THREE.Mesh(
+              new THREE.TorusGeometry(0.315, 0.024, 8, 24),
+              new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.4,
+                metalness: 0.5,
+              })
+            );
+            band.rotation.x = Math.PI / 2;
+            band.position.y = 0.41;
+            pinGroup.add(band);
+          }
+
+          // Invisible enlarged hit-sphere for comfortable Android thumb touch & mouse grabbing
+          const hitMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.78, 12, 12),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hitMesh.position.y = 0.38;
+          hitMesh.userData = { ropeId: rope.id, end };
+          pinGroup.add(hitMesh);
+          this.pinHitMeshes.push(hitMesh);
+
+          this.pinsGroup.add(pinGroup);
+          this.pinVisuals.push({
+            ropeId: rope.id,
+            end,
+            isLocked,
+            group: pinGroup,
+            hitMesh,
+            haloMesh,
+            haloMat,
+            pos: new THREE.Vector3(slot.x, PIN_BASE_Y, slot.z),
+            targetPos: new THREE.Vector3(slot.x, PIN_BASE_Y, slot.z),
+            scale: 1,
+            targetScale: 1,
+            shakeTime: 0,
+          });
+        }
+
+        getPinVisual(ropeId, end) {
+          return this.pinVisuals.find((p) => p.ropeId === ropeId && p.end === end);
+        }
+
+        // =====================================================================
+        // 8. ROPE CURVE & HEIGHT-COLLISION BUILDER (TARGETED DIRTY-ROPE UPDATE)
+        // =====================================================================
+        rebuildRopeGeometries(onlyRopeIds = null) {
+          if (!this.levelData) return;
+          const { ropes } = this.levelData;
+
+          // Sort ropes bottom-to-top by layerOrder so higher ropes lift over lower ones
+          const orderedRopes = ropes.slice().sort((a, b) => a.layerOrder - b.layerOrder);
+          let cascadeHigher = false;
+
+          for (const rope of orderedRopes) {
+            const shouldRebuild =
+              onlyRopeIds === null ||
+              cascadeHigher ||
+              onlyRopeIds.has(rope.id);
+
+            if (!shouldRebuild) {
+              continue;
+            }
+
+            // If this rope's geometry updates and it isn't the topmost dragged rope,
+            // ropes layered above it may cross it and should maintain clearance.
+            if (onlyRopeIds !== null && onlyRopeIds.has(rope.id) && rope.layerOrder < orderedRopes.length - 1) {
+              cascadeHigher = true;
+            }
+
+            const pinA = this.getPinVisual(rope.id, 'A');
+            const pinB = this.getPinVisual(rope.id, 'B');
+            const rv = this.ropeVisuals[rope.id];
+            if (!pinA || !pinB || !rv) continue;
+
+            const pA = pinA.pos;
+            const pB = pinB.pos;
+            const span = Math.hypot(pB.x - pA.x, pB.z - pA.z);
+            const restBaseY = BOARD_TOP_Y + ROPE_RADIUS + 0.025;
+
+            const pts = [];
+            for (let s = 0; s <= ROPE_SEGMENTS; s++) {
+              const t = s / ROPE_SEGMENTS;
+              const x = THREE.MathUtils.lerp(pA.x, pB.x, t);
+              const z = THREE.MathUtils.lerp(pA.z, pB.z, t);
+
+              const endBlendY = THREE.MathUtils.lerp(pA.y + 0.25, pB.y + 0.25, t);
+              const settleWeight = Math.sin(Math.PI * t);
+              const sagOffset = rv.sagSpring * settleWeight;
+              let y = THREE.MathUtils.lerp(endBlendY, restBaseY, settleWeight * 0.88) + sagOffset;
+              y = Math.max(restBaseY, y);
+
+              pts.push(new THREE.Vector3(x, y, z));
+            }
+
+            // Height collision against all already-placed lower ropes
+            for (const lowerRope of orderedRopes) {
+              if (lowerRope.id === rope.id) break;
+              const lowerPts = this.computedPaths.get(lowerRope.id);
+              if (!lowerPts) continue;
+
+              const lowerA = this.getPinVisual(lowerRope.id, 'A').pos;
+              const lowerB = this.getPinVisual(lowerRope.id, 'B').pos;
+              const proximity = closestPointsBetweenSegments2D(pA, pB, lowerA, lowerB);
+
+              if (proximity.dist < ROPE_RADIUS * 2.55) {
+                const lowerIdx = Math.min(
+                  ROPE_SEGMENTS,
+                  Math.max(0, Math.round(proximity.t * ROPE_SEGMENTS))
+                );
+                const lowerYAtCross = lowerPts[lowerIdx].y;
+                const requiredPeakY = lowerYAtCross + MAX_CROSS_HEIGHT;
+
+                const widthInT = Math.min(0.32, (ROPE_RADIUS * 4.4) / Math.max(0.8, span));
+                for (let s = 1; s < ROPE_SEGMENTS; s++) {
+                  const t = s / ROPE_SEGMENTS;
+                  const dt = (t - proximity.s) / widthInT;
+                  const bell = Math.exp(-dt * dt * 1.4);
+                  const endTapering = Math.min(1, Math.sin(Math.PI * t) * 2.4);
+                  const targetLiftY = THREE.MathUtils.lerp(pts[s].y, requiredPeakY, bell * endTapering);
+                  if (targetLiftY > pts[s].y) {
+                    pts[s].y = targetLiftY;
+                  }
+                }
+              }
+            }
+
+            if (this.phase === 'retracting' || this.phase === 'won') {
+              const p = Math.min(1, this.retractProgress);
+              const shrinkScale = Math.max(0.001, 1 - p);
+              for (let s = 0; s <= ROPE_SEGMENTS; s++) {
+                const t = s / ROPE_SEGMENTS;
+                const pull = p * 0.5;
+                if (t < 0.5) {
+                  pts[s].lerp(pA, pull * (1 - t));
+                } else {
+                  pts[s].lerp(pB, pull * t);
+                }
+                pts[s].y -= p * 0.14;
+              }
+              rv.mesh.scale.setScalar(1);
+              if (p >= 0.96) {
+                rv.mesh.visible = false;
+              } else {
+                rv.mesh.visible = true;
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const newGeo = new THREE.TubeGeometry(
+                  curve,
+                  ROPE_SEGMENTS,
+                  ROPE_RADIUS * shrinkScale,
+                  ROPE_RADIAL_SEGMENTS,
+                  false
+                );
+                rv.mesh.geometry.dispose();
+                rv.mesh.geometry = newGeo;
+              }
+            } else {
+              rv.mesh.visible = true;
+              const curve = new THREE.CatmullRomCurve3(pts);
+              const newGeo = new THREE.TubeGeometry(
+                curve,
+                ROPE_SEGMENTS,
+                ROPE_RADIUS,
+                ROPE_RADIAL_SEGMENTS,
+                false
+              );
+              rv.mesh.geometry.dispose();
+              rv.mesh.geometry = newGeo;
+            }
+
+            this.computedPaths.set(rope.id, pts);
+          }
+        }
+
+        // =====================================================================
+        // 9. POINTER DRAG & DROP INTERACTION
+        // =====================================================================
+        updatePointerNDC(event) {
+          const rect = this.renderer.domElement.getBoundingClientRect();
+          this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+          this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        onPointerDown(event) {
+          if (this.phase !== 'playing') return;
+          if (event.button !== undefined && event.button !== 0) return;
+
+          this.sound.unlock();
+          this.updatePointerNDC(event);
+          this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+          const hits = this.raycaster.intersectObjects(this.pinHitMeshes, false);
+          if (hits.length === 0) return;
+
+          const { ropeId, end } = hits[0].object.userData;
+          const rope = this.levelData.ropes[ropeId];
+          const isLocked = end === 'A' ? rope.lockedA : rope.lockedB;
+          const pinVis = this.getPinVisual(ropeId, end);
+
+          if (isLocked) {
+            this.sound.playError();
+            this.triggerHaptic([12, 30, 12]);
+            if (pinVis) pinVis.shakeTime = 0.35;
+            this.showToast('Этот пин закреплён — переместите другой конец веревки', 2400);
+            return;
+          }
+
+          // Clear hint when player acts
+          if (this.activeHint) {
+            this.activeHint = null;
+            if (this.hintVisual) this.hintVisual.group.visible = false;
+          }
+
+          const isTouch = event.pointerType === 'touch';
+          const liftY = isTouch ? PIN_LIFT_Y_TOUCH : PIN_LIFT_Y;
+          this.dragPlane.constant = -liftY;
+
+          const originSlotId = end === 'A' ? rope.slotA : rope.slotB;
+          const slot = this.levelData.slots[originSlotId];
+
+          // Bring grabbed rope to top visual layer (normalized 0..N-1)
+          const topLayer = Math.max(...this.levelData.ropes.map((r) => r.layerOrder));
+          if (rope.layerOrder < topLayer) {
+            rope.layerOrder = topLayer + 1;
+            const sorted = this.levelData.ropes.slice().sort((a, b) => a.layerOrder - b.layerOrder);
+            sorted.forEach((r, idx) => {
+              r.layerOrder = idx;
+            });
+          }
+
+          this.dragState.active = true;
+          this.dragState.isTouch = isTouch;
+          this.dragState.ropeId = ropeId;
+          this.dragState.end = end;
+          this.dragState.originSlotId = originSlotId;
+          this.dragState.candidateSlotId = originSlotId;
+          this.dragState.isOverLength = false;
+          this.dragState.pos.set(slot.x, liftY, slot.z);
+          this.dragState.targetPos.set(slot.x, liftY, slot.z);
+
+          pinVis.targetPos.set(slot.x, liftY, slot.z);
+          pinVis.targetScale = 1.15;
+          this.lastHoverSlotId = originSlotId;
+
+          document.body.style.cursor = 'grabbing';
+          this.sound.playPickup();
+          this.triggerHaptic(15);
+        }
+
+        onPointerMove(event) {
+          if (!this.dragState.active) {
+            if (this.phase === 'playing' && event.pointerType === 'mouse') {
+              this.updatePointerNDC(event);
+              this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+              const hits = this.raycaster.intersectObjects(this.pinHitMeshes, false);
+              if (hits.length > 0) {
+                const { ropeId, end } = hits[0].object.userData;
+                const rope = this.levelData.ropes[ropeId];
+                const locked = end === 'A' ? rope.lockedA : rope.lockedB;
+                document.body.style.cursor = locked ? 'not-allowed' : 'grab';
+              } else {
+                document.body.style.cursor = 'default';
+              }
+            }
+            return;
+          }
+
+          this.updatePointerNDC(event);
+          this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+          if (!this.raycaster.ray.intersectPlane(this.dragPlane, this.dragHitPoint)) return;
+
+          const { slots, ropes, lockedSlot } = this.levelData;
+          const rope = ropes[this.dragState.ropeId];
+          const otherSlotId = this.dragState.end === 'A' ? rope.slotB : rope.slotA;
+          const otherSlot = slots[otherSlotId];
+
+          // Offset touch position up along -Z so fingertip never hides the target slot
+          const touchOffsetZ = this.dragState.isTouch || event.pointerType === 'touch' ? TOUCH_DRAG_OFFSET_Z : 0;
+          const liftY = this.dragState.isTouch || event.pointerType === 'touch' ? PIN_LIFT_Y_TOUCH : PIN_LIFT_Y;
+
+          // Clamp drag gently near board bounds
+          const maxBound = (Math.max(this.levelData.spec.cols, this.levelData.spec.rows) * this.levelData.spec.cellSpacing) * 0.72;
+          const clampedX = THREE.MathUtils.clamp(this.dragHitPoint.x, -maxBound, maxBound);
+          const clampedZ = THREE.MathUtils.clamp(this.dragHitPoint.z + touchOffsetZ, -maxBound, maxBound);
+
+          this.dragState.targetPos.set(clampedX, liftY, clampedZ);
+          const pinVis = this.getPinVisual(this.dragState.ropeId, this.dragState.end);
+          pinVis.targetPos.copy(this.dragState.targetPos);
+
+          // Check over-length constraint
+          const dragDist = Math.hypot(clampedX - otherSlot.x, clampedZ - otherSlot.z);
+          const overLength = rope.maxLength !== null && dragDist > rope.maxLength;
+          this.dragState.isOverLength = overLength;
+
+          const rv = this.ropeVisuals[rope.id];
+          if (overLength) {
+            rv.material.emissive.setHex(0xdc2626);
+            rv.material.emissiveIntensity = 0.65;
+          } else {
+            rv.material.emissive.setHex(0x000000);
+            rv.material.emissiveIntensity = 0;
+          }
+
+          // Find nearest candidate slot
+          const occ = new Set();
+          for (const r of ropes) {
+            if (r.id === rope.id) {
+              occ.add(otherSlotId);
+            } else {
+              occ.add(r.slotA);
+              occ.add(r.slotB);
+            }
+          }
+
+          let bestSlot = null;
+          let bestDist = this.levelData.spec.cellSpacing * 0.62;
+          for (const s of slots) {
+            const d = Math.hypot(clampedX - s.x, clampedZ - s.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestSlot = s;
+            }
+          }
+
+          if (bestSlot) {
+            const isOccupied = occ.has(bestSlot.id) && bestSlot.id !== this.dragState.originSlotId;
+            const isLockedEmpty = lockedSlot && !lockedSlot.unlocked && lockedSlot.slotId === bestSlot.id;
+            const slotLengthTooLong = rope.maxLength !== null && dist2D(otherSlot, bestSlot) > rope.maxLength;
+
+            if (!isOccupied && !isLockedEmpty && !slotLengthTooLong) {
+              this.dragState.candidateSlotId = bestSlot.id;
+              if (this.lastHoverSlotId !== bestSlot.id) {
+                this.lastHoverSlotId = bestSlot.id;
+                const ratio = rope.maxLength ? dist2D(otherSlot, bestSlot) / rope.maxLength : 0.4;
+                this.sound.playStretchTick(ratio);
+              }
+            } else {
+              this.dragState.candidateSlotId = -1;
+            }
+          } else {
+            this.dragState.candidateSlotId = -1;
+          }
+
+          this.updateSlotHighlights(bestSlot ? bestSlot.id : -1);
+        }
+
+        updateSlotHighlights(hoveredSlotId) {
+          const { slots, ropes, lockedSlot } = this.levelData;
+          const activeRope = this.dragState.active ? ropes[this.dragState.ropeId] : null;
+          const otherSlot = activeRope
+            ? slots[this.dragState.end === 'A' ? activeRope.slotB : activeRope.slotA]
+            : null;
+
+          const occ = new Set();
+          if (activeRope) {
+            for (const r of ropes) {
+              if (r.id === activeRope.id) occ.add(otherSlot.id);
+              else {
+                occ.add(r.slotA);
+                occ.add(r.slotB);
+              }
+            }
+          }
+
+          for (const sv of this.slotVisuals) {
+            if (!this.dragState.active) {
+              sv.highlightMat.opacity = 0;
+              continue;
+            }
+            const s = slots[sv.slotId];
+            const isOccupied = occ.has(s.id) && s.id !== this.dragState.originSlotId;
+            const isLocked = lockedSlot && !lockedSlot.unlocked && lockedSlot.slotId === s.id;
+            const tooLong = activeRope.maxLength !== null && dist2D(otherSlot, s) > activeRope.maxLength;
+
+            if (s.id === hoveredSlotId && s.id !== this.dragState.originSlotId) {
+              if (isOccupied || isLocked || tooLong) {
+                sv.highlightMat.color.setHex(0xef4444);
+                sv.highlightMat.opacity = 0.85;
+              } else {
+                sv.highlightMat.color.setHex(0x10b981);
+                sv.highlightMat.opacity = 0.9;
+              }
+            } else if (!isOccupied && !isLocked && !tooLong && s.id !== this.dragState.originSlotId) {
+              sv.highlightMat.color.setHex(0x38bdf8);
+              sv.highlightMat.opacity = 0.25;
+            } else {
+              sv.highlightMat.opacity = 0;
+            }
+          }
+        }
+
+        cancelActiveDrag() {
+          if (!this.dragState.active) return;
+          const rope = this.levelData.ropes[this.dragState.ropeId];
+          const pinVis = this.getPinVisual(rope.id, this.dragState.end);
+          const rv = this.ropeVisuals[rope.id];
+          rv.material.emissive.setHex(0x000000);
+          rv.material.emissiveIntensity = 0;
+          const orig = this.levelData.slots[this.dragState.originSlotId];
+          pinVis.targetPos.set(orig.x, PIN_BASE_Y, orig.z);
+          pinVis.targetScale = 1;
+          this.dragState.active = false;
+          this.updateSlotHighlights(-1);
+          document.body.style.cursor = 'default';
+        }
+
+        onPointerUp() {
+          if (!this.dragState.active) return;
+
+          const rope = this.levelData.ropes[this.dragState.ropeId];
+          const pinVis = this.getPinVisual(rope.id, this.dragState.end);
+          const rv = this.ropeVisuals[rope.id];
+          rv.material.emissive.setHex(0x000000);
+          rv.material.emissiveIntensity = 0;
+
+          const targetId = this.dragState.candidateSlotId;
+          const movedToNewSlot = targetId !== -1 && targetId !== this.dragState.originSlotId;
+
+          if (movedToNewSlot) {
+            if (this.dragState.end === 'A') rope.slotA = targetId;
+            else rope.slotB = targetId;
+
+            const destSlot = this.levelData.slots[targetId];
+            pinVis.targetPos.set(destSlot.x, PIN_BASE_Y, destSlot.z);
+            rv.sagVel = -3.4;
+
+            this.movesLeft = Math.max(0, this.movesLeft - 1);
+            this.movesUsed++;
+            this.sound.playSnap();
+            this.triggerHaptic(15);
+          } else {
+            // Return to original slot
+            const orig = this.levelData.slots[this.dragState.originSlotId];
+            pinVis.targetPos.set(orig.x, PIN_BASE_Y, orig.z);
+            rv.sagVel = -1.8;
+            if (this.dragState.isOverLength) {
+              this.sound.playError();
+              this.triggerHaptic([12, 30, 12]);
+              this.showToast('Слишком далеко для длины этой веревки', 2000);
+            } else {
+              this.sound.playSnap();
+            }
+          }
+
+          pinVis.targetScale = 1;
+          this.dragState.active = false;
+          this.updateSlotHighlights(-1);
+          document.body.style.cursor = 'default';
+
+          if (movedToNewSlot) {
+            this.updateCrossingsAndUI(false);
+            this.saveProgress();
+          }
+        }
+
+        // =====================================================================
+        // 10. CROSSINGS, UNLOCKS, HINTS & WIN/LOSE STATES
+        // =====================================================================
+        updateCrossingsAndUI(isInitial) {
+          const { ropes, slots, lockedSlot } = this.levelData;
+          const analysis = computeCrossingAnalysis(ropes, slots);
+
+          // Update rope untangle feedback & sound
+          ropes.forEach((r, idx) => {
+            const c = analysis.crossingsByRope[idx];
+            const rv = this.ropeVisuals[idx];
+            const pinA = this.getPinVisual(r.id, 'A');
+            const pinB = this.getPinVisual(r.id, 'B');
+
+            const isFree = c === 0;
+            pinA.haloMat.opacity = isFree ? 0.65 : 0;
+            pinB.haloMat.opacity = isFree ? 0.65 : 0;
+
+            if (!isInitial && rv.prevCrossings > 0 && c === 0 && analysis.totalCrossings > 0) {
+              this.sound.playUntanglePing(idx);
+            }
+            rv.prevCrossings = c;
+          });
+
+          // Check locked slot unlock condition
+          if (lockedSlot && !lockedSlot.unlocked) {
+            if (analysis.crossingsByRope[lockedSlot.keyRopeId] === 0) {
+              lockedSlot.unlocked = true;
+              if (this.lockGateVisual) {
+                this.lockGateVisual.unlocking = true;
+                this.lockGateVisual.anim = 0;
+              }
+              this.sound.playUnlock();
+              this.triggerHaptic(20);
+              this.showToast('Запертый слот открыт!', 2500);
+            }
+          }
+
+          // Sync HUD text
+          this.ui.level.textContent = `Уровень ${this.currentLevelNumber}`;
+          this.ui.crossings.textContent = `Узлы: ${analysis.totalCrossings}`;
+          this.ui.score.textContent = `${this.totalScore} ★`;
+          this.ui.moves.textContent = String(this.movesLeft);
+          this.ui.movesBox.classList.toggle('low', this.movesLeft <= 1);
+          this.ui.btnHint.disabled = this.phase !== 'playing' || analysis.totalCrossings === 0;
+          this.ui.btnAddMoves.disabled = this.phase !== 'playing';
+
+          // Win / Lose checks
+          if (!isInitial && this.phase === 'playing') {
+            if (analysis.totalCrossings === 0) {
+              const earned = 50 + this.movesLeft * 15;
+              this.totalScore += earned;
+              this.lastLevelEarned = earned;
+              this.ui.score.textContent = `${this.totalScore} ★`;
+              this.phase = 'retracting';
+              this.retractProgress = 0;
+              this.sound.playWin();
+              this.triggerHaptic([15, 40, 25]);
+              this.spawnVictoryConfetti();
+              this.ui.btnHint.disabled = true;
+              this.ui.btnAddMoves.disabled = true;
+              this.saveProgress();
+            } else if (this.movesLeft <= 0) {
+              this.phase = 'lost';
+              this.sound.playLose();
+              this.triggerHaptic([30, 40, 30]);
+              this.openLoseModal();
+              this.saveProgress();
+            }
+          }
+        }
+
+        triggerHint() {
+          if (this.phase !== 'playing') return;
+          const move = findBestHintMove(this.levelData);
+          if (!move) {
+            this.showToast('Подсказка недоступна на текущем шаге', 2000);
+            return;
+          }
+
+          this.activeHint = move;
+          this.hintTimer = 4.2;
+          this.sound.playUntanglePing(2);
+
+          const fromSlot = this.levelData.slots[move.fromSlot];
+          const toSlot = this.levelData.slots[move.toSlot];
+          const mid = new THREE.Vector3(
+            (fromSlot.x + toSlot.x) / 2,
+            1.65,
+            (fromSlot.z + toSlot.z) / 2
+          );
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(fromSlot.x, 0.65, fromSlot.z),
+            mid,
+            new THREE.Vector3(toSlot.x, 0.15, toSlot.z)
+          );
+          this.hintVisual.arcMesh.geometry.dispose();
+          this.hintVisual.arcMesh.geometry = new THREE.TubeGeometry(curve, 24, 0.055, 8, false);
+          this.hintVisual.ring.position.set(toSlot.x, BOARD_TOP_Y + 0.06, toSlot.z);
+          this.hintVisual.group.visible = true;
+
+          const rope = this.levelData.ropes[move.ropeId];
+          this.showToast(`Подсказка: переместите ${rope.colorName.toLowerCase()} веревку в подсвеченный слот`, 3200);
+        }
+
+        addExtraMoves(count) {
+          if (this.phase === 'won' || this.phase === 'retracting') return;
+          this.movesLeft += count;
+          if (this.phase === 'lost') {
+            this.phase = 'playing';
+            this.closeModal();
+          }
+          this.sound.playUnlock();
+          this.triggerHaptic(15);
+          this.updateCrossingsAndUI(true);
+          this.saveProgress();
+          this.showToast(`Добавлено +${count} хода`, 2000);
+        }
+
+        spawnVictoryConfetti() {
+          const colors = ROPE_PALETTE.map((c) => c.hex);
+          const geo = new THREE.BoxGeometry(0.14, 0.14, 0.04);
+          for (let i = 0; i < 36; i++) {
+            const mat = new THREE.MeshStandardMaterial({
+              color: colors[i % colors.length],
+              roughness: 0.35,
+            });
+            const m = new THREE.Mesh(geo, mat);
+            m.position.set((Math.random() - 0.5) * 4.5, 0.6, (Math.random() - 0.5) * 4.5);
+            this.effectsGroup.add(m);
+            this.confetti.push({
+              mesh: m,
+              vx: (Math.random() - 0.5) * 4.8,
+              vy: 4.5 + Math.random() * 4.5,
+              vz: (Math.random() - 0.5) * 4.8,
+              rx: (Math.random() - 0.5) * 10,
+              ry: (Math.random() - 0.5) * 10,
+              life: 0,
+            });
+          }
+        }
+
+        openWinModal() {
+          this.ui.modalIcon.className = 'modal-icon win';
+          this.ui.modalIcon.innerHTML =
+            '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+          this.ui.modalTitle.textContent = `Уровень ${this.currentLevelNumber} пройден!`;
+          const earnedText = this.lastLevelEarned ? ` (+${this.lastLevelEarned} ★)` : '';
+          this.ui.modalSubtitle.textContent = `Все веревки распутаны за ${this.movesUsed} ${this.pluralMoves(this.movesUsed)}${earnedText}.`;
+          this.ui.modalActions.innerHTML = '';
+
+          const nextBtn = document.createElement('button');
+          nextBtn.className = 'modal-btn modal-btn-primary';
+          nextBtn.type = 'button';
+          nextBtn.textContent = 'Следующий уровень';
+          nextBtn.addEventListener('click', () => {
+            this.sound.playPickup();
+            this.triggerHaptic(15);
+            this.loadLevel(this.currentLevelNumber + 1);
+          });
+          this.ui.modalActions.appendChild(nextBtn);
+          this.ui.modalBackdrop.classList.add('open');
+        }
+
+        openLoseModal() {
+          this.ui.modalIcon.className = 'modal-icon lose';
+          this.ui.modalIcon.innerHTML =
+            '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+          this.ui.modalTitle.textContent = 'Ходы закончились';
+          this.ui.modalSubtitle.textContent = 'Не хватило совсем немного! Попробуйте снова или добавьте запасные ходы.';
+          this.ui.modalActions.innerHTML = '';
+
+          const retryBtn = document.createElement('button');
+          retryBtn.className = 'modal-btn modal-btn-primary';
+          retryBtn.type = 'button';
+          retryBtn.textContent = 'Попробовать снова';
+          retryBtn.addEventListener('click', () => {
+            this.sound.playPickup();
+            this.restartCurrentLevel();
+          });
+
+          const plusBtn = document.createElement('button');
+          plusBtn.className = 'modal-btn modal-btn-secondary';
+          plusBtn.type = 'button';
+          plusBtn.textContent = 'Добавить +3 хода и продолжить';
+          plusBtn.addEventListener('click', () => {
+            this.addExtraMoves(3);
+          });
+
+          this.ui.modalActions.appendChild(retryBtn);
+          this.ui.modalActions.appendChild(plusBtn);
+          this.ui.modalBackdrop.classList.add('open');
+        }
+
+        closeModal() {
+          this.ui.modalBackdrop.classList.remove('open');
+        }
+
+        pluralMoves(n) {
+          const mod10 = n % 10;
+          const mod100 = n % 100;
+          if (mod10 === 1 && mod100 !== 11) return 'ход';
+          if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'хода';
+          return 'ходов';
+        }
+
+        // =====================================================================
+        // 11. ANIMATION LOOP (SPRING KINEMATICS + SOFTWARE WEBGL PACING)
+        // =====================================================================
+        update(dt) {
+          const clampedDt = Math.min(0.05, dt);
+          this.dirtyRopeIds.clear();
+          let rebuildAll = false;
+
+          // Smooth camera framing interpolation
+          if (!this.isSoftwareGl) {
+            this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.cameraTargetPos.x, 6, clampedDt);
+            this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.cameraTargetPos.y, 6, clampedDt);
+            this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.cameraTargetPos.z, 6, clampedDt);
+            this.camera.lookAt(0, -0.15, 0);
+          }
+
+          // Update pins (damped position, scale, locked shake) - mark ONLY affected rope dirty
+          for (const pv of this.pinVisuals) {
+            const dx = pv.pos.x - pv.targetPos.x;
+            const dy = pv.pos.y - pv.targetPos.y;
+            const dz = pv.pos.z - pv.targetPos.z;
+            if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001 || Math.abs(dz) > 0.001) {
+              pv.pos.x = THREE.MathUtils.damp(pv.pos.x, pv.targetPos.x, 18, clampedDt);
+              pv.pos.y = THREE.MathUtils.damp(pv.pos.y, pv.targetPos.y, 18, clampedDt);
+              pv.pos.z = THREE.MathUtils.damp(pv.pos.z, pv.targetPos.z, 18, clampedDt);
+              this.dirtyRopeIds.add(pv.ropeId);
+            }
+
+            pv.scale = THREE.MathUtils.damp(pv.scale, pv.targetScale, 16, clampedDt);
+            pv.group.scale.setScalar(pv.scale);
+
+            let shakeOffset = 0;
+            if (pv.shakeTime > 0) {
+              pv.shakeTime = Math.max(0, pv.shakeTime - clampedDt);
+              shakeOffset = Math.sin(pv.shakeTime * 55) * 0.08 * (pv.shakeTime / 0.35);
+            }
+
+            const retractSink =
+              this.phase === 'retracting' || this.phase === 'won' ? this.retractProgress * 0.28 : 0;
+
+            pv.group.position.set(pv.pos.x + shakeOffset, pv.pos.y - retractSink, pv.pos.z);
+          }
+
+          // Update rope sag spring physics - mark ONLY springing rope dirty
+          for (const rv of this.ropeVisuals) {
+            if (Math.abs(rv.sagSpring) > 0.001 || Math.abs(rv.sagVel) > 0.001) {
+              const stiffness = 190;
+              const damping = 14;
+              const force = -stiffness * rv.sagSpring - damping * rv.sagVel;
+              rv.sagVel += force * clampedDt;
+              rv.sagSpring += rv.sagVel * clampedDt;
+              this.dirtyRopeIds.add(rv.ropeId);
+            } else {
+              rv.sagSpring = 0;
+              rv.sagVel = 0;
+            }
+          }
+
+          // Update locked slot unlock animation
+          if (this.lockGateVisual && this.lockGateVisual.unlocking) {
+            this.lockGateVisual.anim += clampedDt * 2.4;
+            const t = Math.min(1, this.lockGateVisual.anim);
+            this.lockGateVisual.group.position.y = BOARD_TOP_Y + 0.05 + t * 1.1;
+            this.lockGateVisual.group.rotation.y = t * Math.PI * 1.5;
+            this.lockGateVisual.group.scale.setScalar(Math.max(0.001, 1 - t));
+            if (t >= 1) {
+              this.lockGateVisual.group.visible = false;
+              this.lockGateVisual.unlocking = false;
+            }
+          }
+
+          // Update hint animation
+          if (this.activeHint && this.hintVisual && this.hintVisual.group.visible) {
+            this.hintTimer -= clampedDt;
+            const pulse = 1 + Math.sin(this._clock.elapsedTime * 5) * 0.1;
+            this.hintVisual.ring.scale.setScalar(pulse);
+            if (this.hintTimer <= 0) {
+              this.hintVisual.group.visible = false;
+              this.activeHint = null;
+            }
+          }
+
+          // Victory retract sequence
+          if (this.phase === 'retracting') {
+            this.retractProgress += clampedDt * 1.35;
+            rebuildAll = true;
+            if (this.retractProgress >= 1) {
+              this.retractProgress = 1;
+              this.phase = 'won';
+              this.openWinModal();
+            }
+          }
+
+          // Confetti particles
+          for (let i = this.confetti.length - 1; i >= 0; i--) {
+            const c = this.confetti[i];
+            c.life += clampedDt;
+            c.vy -= 11.5 * clampedDt;
+            c.mesh.position.x += c.vx * clampedDt;
+            c.mesh.position.y += c.vy * clampedDt;
+            c.mesh.position.z += c.vz * clampedDt;
+            c.mesh.rotation.x += c.rx * clampedDt;
+            c.mesh.rotation.y += c.ry * clampedDt;
+            if (c.life > 2.2) {
+              c.mesh.visible = false;
+              this.confetti.splice(i, 1);
+            }
+          }
+
+          if (rebuildAll) {
+            this.rebuildRopeGeometries(null);
+          } else if (this.dirtyRopeIds.size > 0) {
+            this.rebuildRopeGeometries(this.dirtyRopeIds);
+          }
+        }
+
+        afterDraw(cb) {
+          const gl = this.renderer.getContext();
+          if (typeof gl.fenceSync !== 'function') {
+            this._frameId = window.setTimeout(cb, 80);
+            return;
+          }
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            if (this.isPaused) {
+              if (sync) gl.deleteSync(sync);
+              return;
+            }
+            const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (state === gl.UNSIGNALED) {
+              this._frameId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              this._frameId = window.setTimeout(cb, 80);
+            }
+          };
+          this._frameId = window.setTimeout(poll, 5);
+        }
+
+        startLoop() {
+          cancelAnimationFrame(this._frameId);
+          clearTimeout(this._frameId);
+          const tick = () => {
+            if (this.isPaused) return;
+            const dt = this._clock.getDelta();
+            this.update(dt);
+            this.renderer.render(this.scene, this.camera);
+            if (this.isSoftwareGl) {
+              this.afterDraw(tick);
+            } else {
+              this._frameId = requestAnimationFrame(tick);
+            }
+          };
+          tick();
+        }
+      }
+
+      // Boot game immediately
+      const mount = document.getElementById('canvas-wrap');
+      new TangledRopeGame(mount);
+    </script>
+  </body>
+</html>
